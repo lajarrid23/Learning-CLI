@@ -1,0 +1,108 @@
+name: Check Gemini CLI Lab Steps
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'GEMINI.md'
+      - '.gemini/skills/**'
+      - 'results.md'
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  check:
+    if: github.event.repository.is_template == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Evaluate submissions
+        id: grade
+        run: |
+          set -euo pipefail
+
+          FEEDBACK=""
+          INSTRUCTIONS_PASS=false
+          SKILL_PASS=false
+          RESULTS_PASS=false
+
+          # 1. Check GEMINI.md
+          if [[ -f GEMINI.md ]]; then
+            WORD_COUNT=$(wc -w < GEMINI.md | tr -d ' ')
+            if (( WORD_COUNT >= 15 )); then
+              INSTRUCTIONS_PASS=true
+              FEEDBACK+="### ✅ Always-On Instructions: \`GEMINI.md\`\nFound \`GEMINI.md\` in the repository root (${WORD_COUNT} words).\n\n"
+            else
+              FEEDBACK+="### ⚠️ \`GEMINI.md\` Needs Content\n\`GEMINI.md\` exists, but looks nearly empty. Make sure you copied \`.lab/GEMINI.md\` to \`GEMINI.md\`.\n\n"
+            fi
+          else
+            FEEDBACK+="### ⏳ \`GEMINI.md\` Missing\nCopy the predefined instructions into your repo root with \`cp .lab/GEMINI.md GEMINI.md\` and push to \`main\`.\n\n"
+          fi
+
+          # 2. Check Custom Skill (.gemini/skills/*/SKILL.md)
+          SKILL_FILE=$(find .gemini/skills -maxdepth 2 -type f -name 'SKILL.md' 2>/dev/null | head -n 1 || true)
+          if [[ -n "$SKILL_FILE" ]]; then
+            SKILL_WORDS=$(wc -w < "$SKILL_FILE" | tr -d ' ')
+            if (( SKILL_WORDS >= 20 )); then
+              SKILL_PASS=true
+              FEEDBACK+="### ✅ Custom Skill Active: \`${SKILL_FILE}\`\nFound your skill definition (${SKILL_WORDS} words).\n\n"
+            else
+              FEEDBACK+="### ⚠️ \`${SKILL_FILE}\` Needs Content\nYour \`SKILL.md\` looks too short. Include YAML frontmatter (\`name\`, \`description\`) and task instructions.\n\n"
+            fi
+          else
+            FEEDBACK+="### ⏳ Custom Skill Pending\nCreate \`.gemini/skills/<skill-name>/SKILL.md\` and push it to \`main\`.\n\n"
+          fi
+
+          # 3. Check results.md
+          if [[ -f results.md ]]; then
+            MISSING=""
+            grep -qi "## My Prompt" results.md || MISSING+="\n- Missing heading \`## My Prompt\`"
+            grep -qi "## Output 1" results.md || MISSING+="\n- Missing heading \`## Output 1 (Default — No GEMINI.md)\`"
+            grep -qi "## Output 2" results.md || MISSING+="\n- Missing heading \`## Output 2 (With Predefined GEMINI.md)\`"
+            grep -qi "## Output 3" results.md || MISSING+="\n- Missing heading \`## Output 3 (With Custom Skill — SKILL.md)\`"
+            grep -qi "## What Changed" results.md || MISSING+="\n- Missing heading \`## What Changed & How Each Layer Steered the Model\`"
+
+            WORD_COUNT_RES=$(wc -w < results.md | tr -d ' ')
+            if [[ -z "$MISSING" && "$WORD_COUNT_RES" -ge 65 ]]; then
+              RESULTS_PASS=true
+              FEEDBACK+="### ✅ Results Submitted: \`results.md\`\nAll comparison sections are present!\n\n"
+            elif [[ -n "$MISSING" ]]; then
+              FEEDBACK+="### ⚠️ \`results.md\` Needs Updates${MISSING}\n\n"
+            else
+              FEEDBACK+="### ⚠️ \`results.md\` Looks Incomplete\nPaste all three outputs and a brief 2–3 sentence comparison under \`## What Changed & How Each Layer Steered the Model\`.\n\n"
+            fi
+          else
+            FEEDBACK+="### ⏳ \`results.md\` Pending\nCreate \`results.md\` using the orange button in Issue #1 (or push it from your Codespace).\n\n"
+          fi
+
+          if [[ "$INSTRUCTIONS_PASS" == "true" && "$SKILL_PASS" == "true" && "$RESULTS_PASS" == "true" ]]; then
+            FEEDBACK+="---\n## 🎉 Lab Complete!\nYou've run baseline prompts in Gemini CLI, enabled persistent instructions with \`GEMINI.md\`, built an on-demand \`SKILL.md\`, and compared how each layer steers model behavior. Don't forget to **delete your Codespace** at [github.com/codespaces](https://github.com/codespaces) to save your monthly storage quota!"
+          fi
+
+          {
+            echo "feedback<<EOF"
+            printf "%b\n" "$FEEDBACK"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Comment on Issue #1
+        uses: actions/github-script@v7
+        env:
+          FEEDBACK: ${{ steps.grade.outputs.feedback }}
+        with:
+          script: |
+            const issues = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+            });
+            if (issues.data.length === 0) return;
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issues.data[0].number,
+              body: process.env.FEEDBACK,
+            });

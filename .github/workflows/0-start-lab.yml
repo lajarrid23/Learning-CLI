@@ -1,0 +1,123 @@
+name: Start Gemini CLI Lab
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  start:
+    if: github.event.repository.is_template == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create Welcome Issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issues = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'all',
+            });
+
+            if (issues.data.length > 0) {
+              console.log('Issue already exists, skipping.');
+              return;
+            }
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            const resultsValue = encodeURIComponent(
+              `# Gemini CLI Lab Results\n\n## My Prompt\n(Paste the exact prompt you ran in Step 1 and Step 2)\n\n## Output 1 (Default — No GEMINI.md)\n\n## Output 2 (With Predefined GEMINI.md)\n\n## Output 3 (With Custom Skill — SKILL.md)\n\n## What Changed & How Each Layer Steered the Model\n(Write 2–3 sentences comparing default prompting, always-on GEMINI.md, and on-demand SKILL.md)\n`
+            );
+
+            await github.rest.issues.create({
+              owner,
+              repo,
+              title: 'Lab: Prompting, GEMINI.md & Custom Skills in Gemini CLI',
+              body: `## Welcome to Getting Started with Gemini CLI! 👋
+
+            In this hands-on DevOps lab, you'll explore all three customization layers inside **GitHub Codespaces**:
+            1. **Baseline Prompting** (default model behavior)
+            2. **Always-On Instructions** (\`GEMINI.md\`)
+            3. **On-Demand Skills** (\`.gemini/skills/*/SKILL.md\`)
+
+            [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/${owner}/${repo})
+            *(Tip: Right-click → **Open link in new tab** to keep Issue #1 open.)*
+
+            ---
+
+            ### Step 1: Set Up Auth & Run a Baseline Prompt (No Custom Instructions)
+            1. Open your Codespace and wait ~1–2 minutes for \`@google/gemini-cli\` to finish installing.
+            2. **Get a free Gemini API key** *(recommended for Codespaces — skip **"Login with Google"** to avoid the \`invalid_grant\` OAuth restart loop)*:
+               - Go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and sign in with a Google account.
+               - New to Google Cloud? AI Studio automatically creates a free default project and API key for you.
+               - Already use Google Cloud? Click **Create API key** (or import a project under **Dashboard → Projects → Import projects** first).
+            3. **Activate your key and launch Gemini CLI** in the Codespace terminal:
+               \`\`\`bash
+               export GEMINI_API_KEY="YOUR_API_KEY_HERE"
+               gemini --version
+               gemini
+               \`\`\`
+               *(Never commit your API key to GitHub. Alternatively, if you run \`gemini\` first, you can paste the key directly into the **Enter Gemini API Key** prompt.)*
+            4. Inside \`gemini\`, run **one clear DevOps prompt** (for example: *"@README.md Review how this Codespace lab is structured and suggest 3 improvements for production readiness."*).
+            5. Copy your prompt and the **default response** — you'll save them in \`results.md\`.
+            6. Exit Gemini CLI by typing \`/quit\` (or pressing \`Ctrl+C\` twice).
+
+            ---
+
+            ### Step 2: Activate Predefined \`GEMINI.md\` & Re-Run
+            This repo includes a hidden DevOps Engineer starter file at \`.lab/GEMINI.md\`.
+            1. Copy it into your repo root so Gemini CLI loads it automatically:
+               \`\`\`bash
+               cp .lab/GEMINI.md GEMINI.md
+               \`\`\`
+            2. Start \`gemini\` again (or run \`/memory refresh\` if already inside) and inspect what loaded:
+               \`\`\`text
+               /memory show
+               \`\`\`
+            3. Run the **exact same prompt** from Step 1 and observe how the Role, Context, Constraints, and Output Format steer the model.
+
+            ---
+
+            ### Step 3: Create an On-Demand Skill (\`SKILL.md\`)
+            Unlike \`GEMINI.md\` (which loads on every turn), a **Skill** packages a reusable, task-specific workflow that only activates when needed.
+            1. Create a skill directory and file (you can pick your own name):
+               \`\`\`bash
+               mkdir -p .gemini/skills/devops-preflight
+               \`\`\`
+            2. Create \`.gemini/skills/devops-preflight/SKILL.md\`:
+               \`\`\`markdown
+               ---
+               name: devops-preflight
+               description: Run a production readiness and rollback check on a script, workflow, or architecture plan.
+               ---
+
+               When asked to review a deployment or configuration:
+               1. Identify any single points of failure or missing rollback steps.
+               2. Flag hardcoded secrets, overly broad permissions, or missing health checks.
+               3. Output a Pass / Fix Required table with concrete remediation commands.
+               \`\`\`
+            3. Inside \`gemini\`, ask it to run a pre-flight check (e.g., *"Run a devops-preflight review on .github/workflows/0-start-lab.yml"*) and copy the response as **Output 3**.
+
+            ---
+
+            ### Step 4: Submit \`GEMINI.md\`, Your Skill & \`results.md\`
+            [![Create results.md](https://img.shields.io/badge/Create_File-results.md-F97316?style=for-the-badge&logo=github)](https://github.com/${owner}/${repo}/new/main?filename=results.md&value=${resultsValue})
+
+            1. Commit and push \`GEMINI.md\` and your skill folder from your Codespace terminal:
+               \`\`\`bash
+               git add GEMINI.md .gemini/
+               git commit -m "lab: enable GEMINI.md and add custom devops skill"
+               git push origin main
+               \`\`\`
+            2. Click the orange **Create results.md** button above (or create \`results.md\` in your Codespace and push it) with all sections filled in.
+            3. Wait ~15–20 seconds after pushing and check **Issue #1** for automated feedback!
+
+            Every time you push, I'll automatically check your work and comment right here. 🚀
+            `
+            });
